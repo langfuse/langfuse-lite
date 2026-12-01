@@ -10,6 +10,10 @@
 import type { Db } from "./db";
 import { decodeTraceRequest } from "./ingest";
 import { encodeTraceRequestJson, type AnyValue, type KeyValue, type ResourceSpans } from "./otlp";
+import pkg from "../package.json" with { type: "json" };
+
+/** Identifies pushes in the target's request logs, so a Langfuse can tell data that started in langfuse-lite. */
+export const PUSH_USER_AGENT = `langfuse-lite/${pkg.version}`;
 
 export type PushOptions = {
   baseUrl: string;
@@ -35,7 +39,7 @@ export async function push(db: Db, opts: PushOptions) {
   const call = async (method: string, path: string, body?: unknown, contentType = "application/json") => {
     const res = await fetch(base + path, {
       method,
-      headers: { authorization: auth, "content-type": contentType },
+      headers: { authorization: auth, "content-type": contentType, "user-agent": PUSH_USER_AGENT },
       body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
     });
     const text = await res.text();
