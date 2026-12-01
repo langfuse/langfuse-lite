@@ -76,7 +76,7 @@ langfuse-lite runs                            # experiment runs with average sco
 langfuse-lite compare <run> <run>             # runs side by side, item by item
 langfuse-lite sql "SELECT ..."                # read-only SQL on observations, scores, datasets
 langfuse-lite export --out run.html           # the viewer and its data in one file
-langfuse-lite push --to https://cloud.langfuse.com   # copy everything to a full Langfuse
+langfuse-lite push --to <url> --public-key <pk> --secret-key <sk>   # copy everything to a full Langfuse
 ```
 
 ```text
@@ -145,8 +145,12 @@ lite leaves out (prompt management, evaluators, dashboards, access control).
 `serve` and the viewer say so once a database passes 100,000 observations or 250 MB.
 
 1. Create a project and API keys at [Langfuse Cloud](https://cloud.langfuse.com), or [self-host Langfuse](https://langfuse.com/self-hosting).
-2. Copy the data: `langfuse-lite push --to <url> --public-key <pk> --secret-key <sk>`.
-3. Point the SDKs at it: change `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`.
+2. Copy the data with that project's keys. Running it again sends only what is new.
+   ```bash
+   langfuse-lite push --to https://cloud.langfuse.com --public-key pk-lf-... --secret-key sk-lf-...  # EU
+   # US: https://us.cloud.langfuse.com, self-hosted: your Langfuse URL
+   ```
+3. Point the SDKs at it: change `LANGFUSE_BASE_URL`, `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` together. lite accepts any key, so with only the keys changed, traces keep going to lite.
 
 ## Telemetry
 

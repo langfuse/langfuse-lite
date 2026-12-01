@@ -15,6 +15,15 @@ import pkg from "../package.json" with { type: "json" };
 /** Identifies pushes in the target's request logs, so a Langfuse can tell data that started in langfuse-lite. */
 export const PUSH_USER_AGENT = `langfuse-lite/${pkg.version}`;
 
+/** Region URLs of Langfuse Cloud. API keys work only in the region they were created in. */
+const CLOUD_REGIONS = "EU https://cloud.langfuse.com, US https://us.cloud.langfuse.com";
+
+/** Trims trailing slashes and adds https:// when the URL has no scheme ("cloud.langfuse.com"). */
+export function normalizeBaseUrl(url: string) {
+  const trimmed = url.trim().replace(/\/+$/, "");
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
 export type PushOptions = {
   baseUrl: string;
   publicKey: string;
@@ -34,7 +43,7 @@ const parse = (s: unknown) => {
 
 export async function push(db: Db, opts: PushOptions) {
   const log = opts.log ?? (() => {});
-  const base = opts.baseUrl.replace(/\/+$/, "");
+  const base = normalizeBaseUrl(opts.baseUrl);
   const auth = "Basic " + btoa(`${opts.publicKey}:${opts.secretKey}`);
   const call = async (method: string, path: string, body?: unknown, contentType = "application/json") => {
     const res = await fetch(base + path, {
@@ -43,6 +52,12 @@ export async function push(db: Db, opts: PushOptions) {
       body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
     });
     const text = await res.text();
+    if (res.status === 401 || res.status === 403)
+      throw new Error(
+        `${base} rejected the API keys (HTTP ${res.status}, public key ${opts.publicKey}). ` +
+          `Use the keys of a project on that Langfuse (--public-key and --secret-key), not the local ones. ` +
+          `Cloud keys work only in their region: ${CLOUD_REGIONS}.`,
+      );
     if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status} ${text.slice(0, 300)}`);
     return text ? JSON.parse(text) : null;
   };

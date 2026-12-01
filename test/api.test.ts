@@ -9,7 +9,7 @@ import { openDb, type Db } from "../src/db";
 import { exportViewer, handle } from "../src/api";
 import { dbSize, GROWING_DB_BYTES, GROWING_DB_OBSERVATIONS, LARGE_DB_BYTES, LARGE_DB_OBSERVATIONS } from "../src/limits";
 import { decodeTraceRequestProto } from "../src/otlp";
-import { push, PUSH_USER_AGENT } from "../src/push";
+import { normalizeBaseUrl, push, PUSH_USER_AGENT } from "../src/push";
 import { migrate } from "../src/schema";
 import { serve, type Server } from "../src/server";
 import { capture, capturePush, POSTHOG_KEY, postViaProxy, proxyFor, startServeTelemetry, telemetryEnabled } from "../src/telemetry";
@@ -379,6 +379,22 @@ describe("misc", () => {
     expect(Object.values(data.datasetDetails).some((d: any) => d.items.length === 1)).toBe(true);
     expect(data.datasets.find((d: any) => d.name === "ds").description).toBe(label);
     expect(json).not.toContain("</");
+  });
+
+  test("push explains rejected keys and accepts a host without scheme", async () => {
+    const target = Bun.serve({ port: 0, fetch: () => Response.json({ message: "Invalid credentials" }, { status: 401 }) });
+    try {
+      const err = await push(db, { baseUrl: `http://localhost:${target.port}`, publicKey: "pk-lf-local", secretKey: "sk-lf-local" })
+        .then(() => null, (e: Error) => e.message);
+      expect(err).toContain("rejected the API keys (HTTP 401, public key pk-lf-local)");
+      expect(err).toContain("--public-key and --secret-key");
+      expect(err).toContain("US https://us.cloud.langfuse.com");
+      expect(err).not.toContain("sk-lf-local");
+    } finally {
+      target.stop(true);
+    }
+    expect(normalizeBaseUrl("cloud.langfuse.com/")).toBe("https://cloud.langfuse.com");
+    expect(normalizeBaseUrl("http://localhost:3000")).toBe("http://localhost:3000");
   });
 
   test("push replays spans as OTLP/JSON and rewrites local dataset ids", async () => {
