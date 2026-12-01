@@ -52,7 +52,8 @@ export async function push(db: Db, opts: PushOptions) {
       body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
     });
     const text = await res.text();
-    if (res.status === 401 || res.status === 403)
+    // Only the first call checks the keys; a later 401/403 is about that write, so keep its own message.
+    if ((res.status === 401 || res.status === 403) && path === "/api/public/projects")
       throw new Error(
         `${base} rejected the API keys (HTTP ${res.status}, public key ${opts.publicKey}). ` +
           `Use the keys of a project on that Langfuse (--public-key and --secret-key), not the local ones. ` +

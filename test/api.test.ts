@@ -393,6 +393,21 @@ describe("misc", () => {
     } finally {
       target.stop(true);
     }
+    // Keys accepted, a later write refused: the write's own error, not the key hint.
+    const writes = Bun.serve({
+      port: 0,
+      fetch: (req) =>
+        new URL(req.url).pathname === "/api/public/projects"
+          ? Response.json({ data: [{ id: "p", name: "p" }] })
+          : Response.json({ message: "forbidden" }, { status: 403 }),
+    });
+    try {
+      const err = await push(db, { baseUrl: `http://localhost:${writes.port}`, publicKey: "pk", secretKey: "sk" })
+        .then(() => null, (e: Error) => e.message);
+      expect(err).toMatch(/^POST \/api\/public\/.+: HTTP 403/);
+    } finally {
+      writes.stop(true);
+    }
     expect(normalizeBaseUrl("cloud.langfuse.com/")).toBe("https://cloud.langfuse.com");
     expect(normalizeBaseUrl("http://localhost:3000")).toBe("http://localhost:3000");
   });
