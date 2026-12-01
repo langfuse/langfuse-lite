@@ -9,7 +9,7 @@ import { openDb, type Db } from "../src/db";
 import { exportViewer, handle } from "../src/api";
 import { dbSize, GROWING_DB_BYTES, GROWING_DB_OBSERVATIONS, LARGE_DB_BYTES, LARGE_DB_OBSERVATIONS } from "../src/limits";
 import { decodeTraceRequestProto } from "../src/otlp";
-import { push } from "../src/push";
+import { push, PUSH_USER_AGENT } from "../src/push";
 import { migrate } from "../src/schema";
 import { serve, type Server } from "../src/server";
 import { capture, capturePush, POSTHOG_KEY, postViaProxy, proxyFor, startServeTelemetry, telemetryEnabled } from "../src/telemetry";
@@ -391,14 +391,14 @@ describe("misc", () => {
         attributes: [{ key: "langfuse.experiment.dataset.id", value: { stringValue: localId } }],
       }] }] }],
     });
-    const seen: { path: string; body: string }[] = [];
+    const seen: { path: string; body: string; userAgent: string | null }[] = [];
     let projectId = "staging";
     let failAfter = -1;
     const target = Bun.serve({
       port: 0,
       async fetch(req) {
         const path = new URL(req.url).pathname;
-        seen.push({ path, body: await req.text() });
+        seen.push({ path, body: await req.text(), userAgent: req.headers.get("user-agent") });
         if (path === "/api/public/projects") return Response.json({ data: [{ id: projectId, name: "target" }] });
         if (path === "/api/public/otel/v1/traces" && failAfter-- === 0) return new Response("retry later", { status: 503 });
         if (path === "/api/public/v2/datasets") return Response.json({ id: "remote-ds-id" });
@@ -413,6 +413,10 @@ describe("misc", () => {
       expect(seen).toHaveLength(0);
       expect(estimate.otlpRequests).toBeGreaterThan(1);
       const report = await push(db, opts);
+      // Every request identifies langfuse-lite, so the target's request logs can attribute the data.
+      expect(seen.length).toBeGreaterThan(0);
+      expect(new Set(seen.map((r) => r.userAgent))).toEqual(new Set([PUSH_USER_AGENT]));
+      expect(PUSH_USER_AGENT).toBe(`langfuse-lite/${JSON.parse(readFileSync("package.json", "utf8")).version}`);
       expect(report.otlpRequests).toBe(estimate.otlpRequests);
       expect(report.datasets).toBe(1);
       const traces = seen.filter((s) => s.path === "/api/public/otel/v1/traces").map((s) => s.body).join("\n");
