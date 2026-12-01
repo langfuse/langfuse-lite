@@ -8,7 +8,7 @@ import { parseArgs } from "node:util";
 import { compareRuns, experimentSummaries, exportViewer, findObservations, formatObservation, listRoots, observationTree, resolveRun, sizeStatus } from "./api";
 import { openDb, type Db } from "./db";
 import { LANGFUSE_VERSION } from "./langfuse";
-import { push } from "./push";
+import { normalizeBaseUrl, push } from "./push";
 import { SHARE_HINT } from "./limits";
 import { migrate } from "./schema";
 import { isLoopback, serve } from "./server";
@@ -386,9 +386,10 @@ export async function main(argv = process.argv.slice(2)) {
         const publicKey = o["public-key"] ?? process.env.LANGFUSE_PUBLIC_KEY;
         const secretKey = o["secret-key"] ?? process.env.LANGFUSE_SECRET_KEY;
         if (!publicKey || !secretKey) throw new Error("push needs --public-key and --secret-key (or LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY)");
-        const report = await push(db, { baseUrl: o.to, publicKey, secretKey, dryRun: o["dry-run"]!, log: (m) => console.log(m) });
+        const to = normalizeBaseUrl(o.to);
+        const report = await push(db, { baseUrl: to, publicKey, secretKey, dryRun: o["dry-run"]!, log: (m) => console.log(m) });
         if (o.json) console.log(JSON.stringify(report, null, 2));
-        if (!report.dryRun) await capturePush(db, o.to, report);
+        if (!report.dryRun) await capturePush(db, to, report);
         return;
       }
     }
