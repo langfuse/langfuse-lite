@@ -1,13 +1,14 @@
 // Sets the release version in package.json, package-lock.json and the Python
 // package, which must agree for the release workflow (and build-wheels.py).
+// Plain X.Y.Z only: an npm prerelease (0.2.0-rc.1) is not a valid wheel version.
 //
 //   bun run scripts/set-version.ts 0.1.2
 
 import { readFileSync, writeFileSync } from "node:fs";
 
 const version = process.argv[2]?.replace(/^v/, "");
-if (!version || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
-  console.error("usage: bun run scripts/set-version.ts <major.minor.patch[-prerelease]>");
+if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
+  console.error("usage: bun run scripts/set-version.ts <major.minor.patch>");
   process.exit(1);
 }
 

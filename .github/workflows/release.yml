@@ -3,8 +3,8 @@
 # publishing), so the repository stores no npm or PyPI token.
 #
 # To release: set the version (bun run scripts/set-version.ts 0.1.2), merge
-# that to main, then publish a GitHub Release with the tag v0.1.2. A version
-# with a prerelease part (v0.2.0-rc.1) goes to npm under the "next" dist-tag.
+# that to main, then publish a GitHub Release with the tag v0.1.2. Plain
+# vX.Y.Z only: npm prerelease versions (0.2.0-rc.1) are not valid wheel versions.
 name: release
 on:
   release:
@@ -27,6 +27,10 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag $TAG is not vX.Y.Z"
+            exit 1
+          fi
           npm_version=$(node -p 'require("./package.json").version')
           py_version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' python/langfuse_lite/__init__.py)
           if [ "$version" != "$npm_version" ] || [ "$version" != "$py_version" ]; then
@@ -89,10 +93,7 @@ jobs:
       - name: Publish (with provenance)
         env:
           VERSION: ${{ needs.build.outputs.version }}
-        run: |
-          tag=latest
-          case "$VERSION" in *-*) tag=next ;; esac
-          npm publish ./langfuse-lite-"$VERSION".tgz --provenance --access public --tag "$tag"
+        run: npm publish ./langfuse-lite-"$VERSION".tgz --provenance --access public
 
   pypi:
     needs: build

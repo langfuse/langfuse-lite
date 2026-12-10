@@ -46,8 +46,8 @@ bun run scripts/set-version.ts 0.1.2   # package.json, package-lock.json, python
 ```
 
 Merge that to main, then publish a release with the tag `v0.1.2`. The workflow
-stops if the tag and the versions in the repository differ. A prerelease
-(`v0.2.0-rc.1`) goes to npm under the `next` dist-tag.
+stops if the tag is not `vX.Y.Z` or differs from the versions in the
+repository (prereleases like `0.2.0-rc.1` are not valid wheel versions).
 
 For a new Langfuse version: `LANGFUSE_IMAGE_TAG=<tag> scripts/vendor-langfuse.sh`
 (pulls the official worker image, so it needs Docker), rebuild, run the
