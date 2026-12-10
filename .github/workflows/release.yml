@@ -1,0 +1,113 @@
+# Publishes langfuse-lite to npm and PyPI when a GitHub Release is published.
+# Both registries trust this workflow through GitHub's OIDC token (trusted
+# publishing), so the repository stores no npm or PyPI token.
+#
+# To release: set the version (bun run scripts/set-version.ts 0.1.2), merge
+# that to main, then publish a GitHub Release with the tag v0.1.2. Plain
+# vX.Y.Z only: npm prerelease versions (0.2.0-rc.1) are not valid wheel versions.
+name: release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the package versions
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tag $TAG is not vX.Y.Z"
+            exit 1
+          fi
+          npm_version=$(node -p 'require("./package.json").version')
+          py_version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' python/langfuse_lite/__init__.py)
+          if [ "$version" != "$npm_version" ] || [ "$version" != "$py_version" ]; then
+            echo "::error::Release tag $TAG does not match package.json ($npm_version) and python/langfuse_lite/__init__.py ($py_version). Run: bun run scripts/set-version.ts $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: npm ci
+      - run: npx tsc -p .
+      - run: bun test test/
+      - name: Bundle, executables and wheels
+        run: |
+          bun run scripts/build.ts --compile
+          python3 scripts/build-wheels.py
+      - name: npm package
+        run: |
+          mkdir -p dist/npm
+          npm pack --ignore-scripts --pack-destination dist/npm
+          ls -l dist/npm dist/wheels
+      - name: Smoke test the Linux wheel and the npm package
+        run: |
+          python3 -m venv /tmp/wheel-test
+          /tmp/wheel-test/bin/pip install -q dist/wheels/*manylinux*x86_64*.whl
+          test "$(/tmp/wheel-test/bin/langfuse-lite --version)" = "${{ steps.version.outputs.version }}"
+          test "$(npx -y --package="$(ls dist/npm/*.tgz)" langfuse-lite --version)" = "${{ steps.version.outputs.version }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm
+          path: dist/npm/*.tgz
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels
+          path: dist/wheels/*.whl
+          if-no-files-found: error
+
+  npm:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install -g npm@latest
+      - name: Publish (with provenance)
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: npm publish ./langfuse-lite-"$VERSION".tgz --provenance --access public
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/langfuse-lite/${{ needs.build.outputs.version }}/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheels
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
