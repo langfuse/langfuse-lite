@@ -37,7 +37,7 @@ README = (ROOT / "README.md").read_text() if (ROOT / "README.md").exists() else 
 METADATA = f"""Metadata-Version: 2.1
 Name: langfuse-lite
 Version: {VERSION}
-Summary: A local Langfuse for experiment runs and agent tracing: one process, one SQLite file, the Langfuse SDKs unchanged.
+Summary: {PACKAGE['description']}
 License: MIT
 License-File: LICENSE
 Keywords: {KEYWORDS}
@@ -49,7 +49,8 @@ Classifier: Framework :: Pytest
 Classifier: Topic :: Software Development :: Testing
 Classifier: Topic :: System :: Monitoring
 Requires-Python: >=3.9
-Project-URL: Homepage, https://github.com/langfuse/langfuse-lite
+Project-URL: Homepage, https://langfuse.com/docs/langfuse-lite
+Project-URL: Documentation, https://langfuse.com/docs/langfuse-lite
 Project-URL: Source, https://github.com/langfuse/langfuse-lite
 Project-URL: Issues, https://github.com/langfuse/langfuse-lite/issues
 Description-Content-Type: text/markdown
@@ -76,6 +77,8 @@ def build(platform: str, tag: str, out: Path) -> Path:
     files: list[tuple[str, bytes, int]] = []
     for path in sorted((ROOT / "python" / "langfuse_lite").glob("*.py")):
         files.append((f"langfuse_lite/{path.name}", path.read_bytes(), 0o644))
+    # The guide for code agents: they look in the installed package before the web.
+    files.append(("langfuse_lite/AGENTS.md", (ROOT / "AGENTS.md").read_bytes(), 0o644))
     files.append(("langfuse_lite/THIRD_PARTY_NOTICES.md", (ROOT / "dist" / "THIRD_PARTY_NOTICES.md").read_bytes(), 0o644))
     bin_name = "langfuse-lite.exe" if platform.startswith("windows") else "langfuse-lite"
     files.append((f"langfuse_lite/bin/{bin_name}", exe.read_bytes(), 0o755))

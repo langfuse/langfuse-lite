@@ -19,9 +19,11 @@ export const VERSION: string = pkg.version;
 
 const HELP = `langfuse-lite ${VERSION} (Langfuse ${LANGFUSE_VERSION} data model)
 
-A local Langfuse for experiment runs and agent tracing: one process, one SQLite
-file. Point the Langfuse SDKs (or any OpenTelemetry exporter) at it with
-LANGFUSE_BASE_URL=http://localhost:3000 (any keys work).
+A local emulator of the Langfuse server for development, CI and code agent
+sandboxes: tracing and experiment runs in one process and one SQLite file, no
+account or API keys. Point the Langfuse SDKs (or any OpenTelemetry exporter) at it:
+  LANGFUSE_BASE_URL=http://localhost:3000 LANGFUSE_PUBLIC_KEY=pk-lf-local LANGFUSE_SECRET_KEY=sk-lf-local
+The keys are placeholders and are not checked.
 
 Data model (Langfuse v4): observations. Observations that belong together share a
 trace id; trace-level attributes (trace name, user, session, tags) are fields on them.
@@ -53,6 +55,8 @@ Options:
   --host <h>        serve: host (default 127.0.0.1). There is no authentication: anyone who can
                       reach the port can read and write the data, so only bind other hosts on a trusted network
   --public-key, --secret-key   push: target keys (or LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY)
+
+Docs: https://langfuse.com/docs/langfuse-lite  (code agents: AGENTS.md in this package)
 
 Telemetry: serve and push send anonymous usage counts (no trace content) to Langfuse.
 Turn off with TELEMETRY_ENABLED=false or DO_NOT_TRACK=1.
@@ -344,6 +348,7 @@ export async function main(argv = process.argv.slice(2)) {
         const server = await serve(db, { host: o.host!, port });
         console.log(`langfuse-lite ${VERSION} listening on ${server.url}  (data: ${file})`);
         console.log(`  LANGFUSE_BASE_URL=${server.url} LANGFUSE_PUBLIC_KEY=pk-lf-local LANGFUSE_SECRET_KEY=sk-lf-local`);
+        console.log("  Read results back: langfuse-lite observations | tree <trace id> | runs  (docs: https://langfuse.com/docs/langfuse-lite)");
         if (!isLoopback(o.host!))
           console.error(`warning: listening on ${o.host}, not only on this machine. langfuse-lite has no authentication: anyone who can reach this port can read and write the data. ${SHARE_HINT}`);
         // Past the hard limits this is a warning; a growing project gets one plain line, once.

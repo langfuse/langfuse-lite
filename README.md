@@ -1,13 +1,16 @@
 # langfuse-lite
 
-A local Langfuse for code agents: **tracing and experiment runs** in one
-process and one SQLite file, with the official Langfuse SDKs unchanged.
-No Docker, no account, no databases to run.
+langfuse-lite is a local emulator of the [Langfuse](https://langfuse.com)
+server for development, CI and code agent sandboxes: **tracing and experiment
+runs** in one process and one SQLite file, with the official Langfuse SDKs
+unchanged. No account, no API keys, no Docker, no databases to run. It is not
+an SDK and not a way to run Langfuse in production.
 
 > **Status: beta, an experiment.** Published on
 > [npm](https://www.npmjs.com/package/langfuse-lite) and
-> [PyPI](https://pypi.org/project/langfuse-lite/). Not proven that agents will
-> pick it.
+> [PyPI](https://pypi.org/project/langfuse-lite/). Docs:
+> [langfuse.com/docs/langfuse-lite](https://langfuse.com/docs/langfuse-lite).
+> Code agents: see [AGENTS.md](https://github.com/langfuse/langfuse-lite/blob/main/AGENTS.md), which also ships inside both packages.
 
 > **Before you use it.** langfuse-lite is a local emulator of Langfuse for
 > development, not a way to run Langfuse.
