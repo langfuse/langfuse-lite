@@ -1,0 +1,23 @@
+# langfuse-lite
+
+> langfuse-lite is a local emulator of the Langfuse server for development, CI and coding agent sandboxes. It runs as one process with one SQLite file, needs no account, API keys or Docker, and works with the official Langfuse SDKs and OpenTelemetry unchanged. Start it with `npx -y langfuse-lite serve` or `uvx langfuse-lite serve`. It is not an SDK and not a way to run Langfuse in production.
+
+Point the Langfuse SDKs at it with `LANGFUSE_BASE_URL=http://localhost:3000`, `LANGFUSE_PUBLIC_KEY=pk-lf-local` and `LANGFUSE_SECRET_KEY=sk-lf-local`. The keys are placeholders and are not checked.
+
+## Docs
+
+- [Guide for coding agents](https://github.com/langfuse/langfuse-lite/blob/main/AGENTS.md): when to use it, setup, reading results back, scope, what to tell the user. Also ships inside the npm and PyPI packages as `AGENTS.md`.
+- [README](https://github.com/langfuse/langfuse-lite/blob/main/README.md): commands, served endpoints, security and limits, moving to Langfuse Cloud or self-hosting, telemetry.
+- [Langfuse docs page](https://langfuse.com/docs/langfuse-lite.md): the same setup on langfuse.com.
+- [FAQ: local tracing without an account or Docker](https://langfuse.com/faq/all/local-llm-tracing-without-account.md)
+
+## Langfuse
+
+- [Get started with tracing](https://langfuse.com/docs/observability/get-started.md): instrument an application with the Langfuse SDKs. Skip the account and API key steps when using langfuse-lite.
+- [Experiments via SDK](https://langfuse.com/docs/evaluation/experiments/experiments-via-sdk.md)
+- [Langfuse llms.txt](https://langfuse.com/llms.txt)
+
+## Optional
+
+- [Development setup and conformance tests](https://github.com/langfuse/langfuse-lite/blob/main/docs/development.md)
+- [Original design plan](https://github.com/langfuse/langfuse-lite/blob/main/docs/slim-server.md)

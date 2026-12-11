@@ -1,7 +1,7 @@
 {
   "name": "langfuse-lite",
   "version": "0.1.2",
-  "description": "A tiny local Langfuse for experiment runs and agent tracing: one process, one SQLite file, the Langfuse SDKs unchanged.",
+  "description": "A local emulator of the Langfuse server for development, CI and coding agent sandboxes: one process, one SQLite file, no account or API keys, the Langfuse SDKs unchanged.",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -10,6 +10,7 @@
   "files": [
     "dist/cli.js",
     "dist/THIRD_PARTY_NOTICES.md",
+    "AGENTS.md",
     "README.md",
     "LICENSE"
   ],
@@ -52,7 +53,7 @@
     "langfuse-sdk",
     "no-account"
   ],
-  "homepage": "https://github.com/langfuse/langfuse-lite#readme",
+  "homepage": "https://langfuse.com/docs/langfuse-lite",
   "bugs": "https://github.com/langfuse/langfuse-lite/issues",
   "repository": {
     "type": "git",
