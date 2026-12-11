@@ -35,6 +35,24 @@ node dist/cli.js serve --port 3100 --db /tmp/lite.db &
 The scenarios refuse any URL that is not localhost and ignore `LANGFUSE_*`
 variables from the environment.
 
+## Releasing
+
+Set the version in `package.json`, `package-lock.json` and
+`python/langfuse_lite/__init__.py` (they must agree, `build-wheels.py` checks):
+
+```bash
+bun run scripts/set-version.ts 0.1.2
+```
+
+Then publish both from a clean checkout of that commit:
+
+```bash
+npm publish --access public                                   # prepack builds dist/cli.js
+bun run build:bin && python3 scripts/build-wheels.py          # dist/wheels/*.whl
+twine upload dist/wheels/*
+git tag v0.1.2 && git push origin v0.1.2
+```
+
 For a new Langfuse version: `LANGFUSE_IMAGE_TAG=<tag> scripts/vendor-langfuse.sh`
 (pulls the official worker image, so it needs Docker), rebuild, run the
 conformance tests.
