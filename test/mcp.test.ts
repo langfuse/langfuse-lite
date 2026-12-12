@@ -211,6 +211,11 @@ describe("observations", () => {
     expect(await names([{ column: "endTime", operator: "<", value: new Date(NOW + 650).toISOString() }])).toEqual(["plan"]);
     expect(await names([{ column: "tags", operator: "any of", value: ["x"] }])).toEqual([]);
     expect(await names([{ column: "tags", operator: "none of", value: ["x"] }])).toHaveLength(3);
+    // Empty lists are valid: nothing is "any of" them.
+    expect(await names([{ column: "tags", operator: "any of", value: [] }])).toEqual([]);
+    expect(await names([{ column: "tags", operator: "none of", value: [] }])).toHaveLength(3);
+    expect(await names([{ column: "tags", operator: "all of", value: [] }])).toHaveLength(3);
+    expect(await names([{ column: "name", operator: "any of", value: [] }])).toEqual([]);
     expect(await names([], { isRootObservation: true })).toEqual(["support-agent"]);
     expect(await names([{ column: "level", operator: "any of", value: ["ERROR"] }, { column: "type", operator: "any of", value: ["TOOL"] }])).toEqual(["lookup_order"]);
 
@@ -244,6 +249,8 @@ describe("observations", () => {
     const rest = await tool("getObservationFilterValues", { column: "type", ...WINDOW, limit: 2, cursor: types.meta.cursor });
     expect([...types.values, ...rest.values].map((v: any) => v.value).sort()).toEqual(["AGENT", "GENERATION", "SPAN", "TOOL"]);
     expect(rest.meta).toEqual({});
+    for (const cursor of ["not base64!", btoa("{}"), btoa(JSON.stringify({ offset: -1 }))])
+      expect((await tool("getObservationFilterValues", { column: "type", cursor })).error).toBe("Validation failed: cursor: Invalid cursor");
     expect(await tool("getObservationFilterValues", { column: "isRootObservation" })).toEqual({
       type: "VALUES", column: "isRootObservation", values: [{ value: false, count: 2 }, { value: true, count: 2 }], meta: {},
     });

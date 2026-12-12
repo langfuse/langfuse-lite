@@ -247,6 +247,8 @@ function compileFilters(
     const v = f.value as any;
     if (kind === "arrayOptions") {
       const values = [...new Set(v as string[])];
+      // No tag is in an empty list: "any of" matches nothing, the other two everything.
+      if (!values.length) return void out.where.push(f.operator === "any of" ? "0" : "1");
       const inner = `SELECT COUNT(DISTINCT value) FROM json_each($) WHERE value IN (${placeholders(values)})`;
       if (f.operator === "any of") add(`(${inner}) > 0`, ...values);
       else if (f.operator === "none of") add(`(${inner}) = 0`, ...values);
@@ -365,27 +367,27 @@ function getObservationFilterValues(db: Db, a: Args) {
       `SELECT MIN(${e}) AS min, MAX(${e}) AS max, AVG(${e}) AS avg, COUNT(${e}) AS count FROM observations${w()}`, ...params)!;
     return { type: "RANGE", column, range: r.count ? r : null, meta: {} };
   }
-  let offset = 0;
+  let offset: unknown = 0;
   if (a.cursor) {
     try {
       offset = JSON.parse(atob(a.cursor)).offset;
     } catch {
-      // fall through
+      offset = undefined;
     }
-    if (!Number.isInteger(offset) || offset < 0) throw new ToolError("Validation failed: cursor: Invalid cursor");
+    if (!Number.isInteger(offset) || (offset as number) < 0) throw new ToolError("Validation failed: cursor: Invalid cursor");
   }
   const rows = column === "tags"
     ? db.all<{ value: unknown }>(
         `SELECT DISTINCT j.value AS value FROM observations, json_each(observations.tags) j${w()} ORDER BY j.value LIMIT ? OFFSET ?`,
-        ...params, a.limit + 1, offset)
+        ...params, a.limit + 1, offset as number)
     : db.all<{ value: unknown; count: number }>(
         `SELECT ${e} AS value, COUNT(*) AS count FROM observations${w([`${e} IS NOT NULL`, `${e} != ''`])}
          GROUP BY 1 ORDER BY count DESC, value LIMIT ? OFFSET ?`,
-        ...params, a.limit + 1, offset);
+        ...params, a.limit + 1, offset as number);
   const more = rows.length > a.limit;
   if (more) rows.length = a.limit;
   const values = BOOLEAN_COLUMNS.includes(column) ? rows.map((r) => ({ ...r, value: r.value === 1 })) : rows;
-  return { type: "VALUES", column, values, meta: more ? { cursor: btoa(JSON.stringify({ offset: offset + a.limit })) } : {} };
+  return { type: "VALUES", column, values, meta: more ? { cursor: btoa(JSON.stringify({ offset: (offset as number) + a.limit })) } : {} };
 }
 
 // ---------------------------------------------------------------- scores
