@@ -116,6 +116,47 @@ tracing and experiments. Everything else answers 501.
 Not included: prompt management, evaluators running in Langfuse, dashboards,
 the metrics API, access control, media, annotation queues.
 
+## MCP server
+
+`serve` also answers the [Langfuse MCP server](https://langfuse.com/docs/api-and-data-platform/features/mcp-server)'s
+endpoint, `POST /api/public/mcp` (stateless Streamable HTTP), so an MCP client
+set up for langfuse-lite moves to a full Langfuse by changing the URL and
+adding a key:
+
+```sh
+claude mcp add --transport http langfuse http://localhost:3000/api/public/mcp
+```
+
+```json
+{ "mcpServers": { "langfuse": { "url": "http://localhost:3000/api/public/mcp" } } }
+```
+
+The tools are Langfuse's own, with the same names, descriptions and input
+schemas (vendored unchanged in `vendor/langfuse-mcp/`), for the part of
+Langfuse that langfuse-lite has:
+
+| | Tools |
+|---|---|
+| Observations | `listObservations`, `getObservation`, `getObservationFieldSchema`, `getObservationFilterSchema`, `getObservationFilterValues` |
+| Experiments | `listExperiments`, `listExperimentItems` |
+| Datasets | `upsertDataset`, `listDatasets`, `getDataset`, `upsertDatasetItem`, `batchUpsertDatasetItems`, `listDatasetItems`, `getDatasetItem`, `deleteDatasetItem` |
+| Scores | `listScores`, `getScore`, `createScore`, `batchCreateScores` |
+| Project | `getHealth`, `listProjects` |
+| langfuse-lite only | `querySql`: one read-only SQL query, in place of the metrics tools |
+
+Tools for features langfuse-lite does not have (prompts, evaluators,
+annotation queues, dashboards, metrics, comments, models, media) are left out,
+so a client never sees a tool that cannot work. Differences from Langfuse:
+
+- `projectId` is optional and ignored: there is one project, `local`.
+- Results carry no `url`, since there is no page per record to link to.
+- The `matches` filter operator is a case-insensitive substring match, not
+  Langfuse's text search.
+- `listDatasetItems` refuses `version`: item history is not kept.
+
+Like the rest of the server there is no authentication, and requests from
+other websites are refused.
+
 ## How it works
 
 - OTel spans become observations through Langfuse's own conversion and cost

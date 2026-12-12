@@ -57,6 +57,14 @@ For a new Langfuse version: `LANGFUSE_IMAGE_TAG=<tag> scripts/vendor-langfuse.sh
 (pulls the official worker image, so it needs Docker), rebuild, run the
 conformance tests.
 
+The MCP tool definitions come from a running Langfuse MCP server, not from the
+image: `LANGFUSE_SECRET_KEY=sk-lf-... scripts/snapshot-mcp.sh` rewrites
+`vendor/langfuse-mcp/` (add `LANGFUSE_PROJECT_ID` with an organization key,
+`LANGFUSE_BASE_URL` for a server other than Langfuse Cloud EU), and
+`scripts/snapshot-mcp.sh --check` reports whether the committed copy is out of
+date. To mirror another tool, add its name to `TOOLS` in the script and a
+handler in `src/mcp.ts`; `test/mcp.test.ts` fails while the two differ.
+
 ## Conformance
 
 `test/conformance.py` runs the same SDK scenario against a full Langfuse and

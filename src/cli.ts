@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { compareRuns, experimentSummaries, exportViewer, findObservations, formatObservation, listRoots, observationTree, resolveRun, sizeStatus } from "./api";
+import { compareRuns, experimentSummaries, exportViewer, findObservations, formatObservation, listRoots, observationTree, readOnlySql, resolveRun, sizeStatus } from "./api";
 import { openDb, type Db } from "./db";
 import { LANGFUSE_VERSION } from "./langfuse";
 import { normalizeBaseUrl, push } from "./push";
@@ -29,7 +29,8 @@ trace id; trace-level attributes (trace name, user, session, tags) are fields on
 Usage: langfuse-lite <command> [options]
 
 Commands:
-  serve                     Start the server (default port 3000)
+  serve                     Start the server (default port 3000): the Langfuse API for the SDKs, the viewer
+                              at /, and an MCP server at /api/public/mcp with the Langfuse MCP server's tools
   observations              List root observations, newest first, with totals over their trace id.
                               With a filter, list every matching observation:
                               --level ERROR  --name <n>  --type TOOL  --trace <id>  --experiment <run>  --since <time>
@@ -272,30 +273,13 @@ function cmdCompare(db: Db, refs: string[], o: { json: boolean }) {
 
 function cmdSql(db: Db, query: string | undefined, o: { json: boolean }) {
   if (!query) throw new Error('usage: langfuse-lite sql "SELECT ..."');
-  if (!/^\s*(select|with|pragma|explain)\b/i.test(query)) throw new Error("sql runs read-only queries (SELECT/WITH/PRAGMA/EXPLAIN)");
   let rows: Record<string, unknown>[];
-  // The check above is a hint for a clear message; this is what enforces it
-  // (WITH … DELETE and writing PRAGMAs pass the check).
-  db.exec("PRAGMA query_only = ON");
   try {
-    rows = db.all<Record<string, unknown>>(query);
+    rows = readOnlySql(db, query).rows;
   } catch (e) {
+    // The shared hint names the bare statement; on the command line it is a command.
     const message = e instanceof Error ? e.message : String(e);
-    if (/readonly|read-only/i.test(message)) throw new Error("sql runs read-only queries; this one writes to the database");
-    if (/no such (table|column)/.test(message)) {
-      const tables = db.all<{ name: string; type: string }>(
-        "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' AND name != 'lite_meta' ORDER BY name",
-      );
-      const v4 = /no such table: traces\b/.test(message)
-        ? "\n  like Langfuse v4 there is no traces table: group observations by trace_id, e.g." +
-          "\n  SELECT trace_id, MAX(trace_name), COUNT(*), SUM(level = 'ERROR') FROM observations GROUP BY trace_id"
-        : "";
-      throw new Error(
-        `${message}${v4}\n  tables: ${tables.map((t) => t.name).join(", ")}` +
-          `\n  columns of one: langfuse-lite sql "PRAGMA table_info(observations)"`,
-      );
-    }
-    throw e;
+    throw new Error(message.replace("columns of one: PRAGMA table_info(observations)", 'columns of one: langfuse-lite sql "PRAGMA table_info(observations)"'));
   }
   if (o.json || !rows.length) return console.log(JSON.stringify(rows, null, 2));
   console.log(table(rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, short(v ?? "", 120)]))), Object.keys(rows[0])));
@@ -344,6 +328,7 @@ export async function main(argv = process.argv.slice(2)) {
         const server = await serve(db, { host: o.host!, port });
         console.log(`langfuse-lite ${VERSION} listening on ${server.url}  (data: ${file})`);
         console.log(`  LANGFUSE_BASE_URL=${server.url} LANGFUSE_PUBLIC_KEY=pk-lf-local LANGFUSE_SECRET_KEY=sk-lf-local`);
+        console.log(`  MCP: ${server.url}/api/public/mcp`);
         if (!isLoopback(o.host!))
           console.error(`warning: listening on ${o.host}, not only on this machine. langfuse-lite has no authentication: anyone who can reach this port can read and write the data. ${SHARE_HINT}`);
         // Past the hard limits this is a warning; a growing project gets one plain line, once.

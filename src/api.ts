@@ -6,11 +6,12 @@ import type { Db, Param } from "./db";
 import { decodeTraceRequest, decompress, ingestTraceRequest } from "./ingest";
 import { findModelById, LANGFUSE_VERSION } from "./langfuse";
 import { dbSize, isBusy, MAX_BODY_BYTES, notImplementedMessage, noteRequestTime, SCALE_HINT } from "./limits";
+import { handleMcp } from "./mcp";
 import { VIEWER_HTML } from "./viewer";
 
 export const PROJECT = { id: "local", name: "langfuse-lite" };
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
@@ -19,15 +20,15 @@ class HttpError extends Error {
     super(message);
   }
 }
-const notFound = (what: string) => new HttpError(404, `${what} not found`, "LangfuseNotFoundError");
-const invalid = (message: string) => new HttpError(400, "Invalid request data", [{ code: "custom", message }]);
+export const notFound = (what: string) => new HttpError(404, `${what} not found`, "LangfuseNotFoundError");
+export const invalid = (message: string) => new HttpError(400, "Invalid request data", [{ code: "custom", message }]);
 
 const ok = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
 // ---------------------------------------------------------------- helpers
 
-const parseJson = (s: unknown) => {
+export const parseJson = (s: unknown) => {
   if (typeof s !== "string") return s ?? null;
   try {
     return JSON.parse(s);
@@ -36,7 +37,7 @@ const parseJson = (s: unknown) => {
   }
 };
 /** Metadata is stored flat as path → string; Langfuse returns JSON-looking values parsed. */
-const metadataValues = (raw: unknown) => {
+export const metadataValues = (raw: unknown) => {
   const flat = (parseJson(raw) ?? {}) as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(flat)) {
@@ -46,7 +47,7 @@ const metadataValues = (raw: unknown) => {
   }
   return out;
 };
-const iso = (s: unknown) => (s == null ? null : new Date(String(s)).toISOString());
+export const iso = (s: unknown) => (s == null ? null : new Date(String(s)).toISOString());
 /** A timestamp from a request body: ISO string or epoch milliseconds; null when absent. */
 function timestampOf(v: unknown, name: string): string | null {
   if (v == null) return null;
@@ -54,7 +55,7 @@ function timestampOf(v: unknown, name: string): string | null {
   if (Number.isNaN(d.getTime())) throw invalid(`${name} must be an ISO 8601 datetime`);
   return d.toISOString();
 }
-const isIsoDateTime = (s: string) => /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(s);
+export const isIsoDateTime = (s: string) => /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)$/.test(s);
 const newCuid = () => "c" + crypto.randomUUID().replace(/-/g, "").slice(0, 24);
 const nowIso = () => new Date().toISOString();
 
@@ -89,6 +90,16 @@ function requireIsoParam(q: URLSearchParams, name: string, required: boolean): s
   return new Date(v).toISOString();
 }
 
+/** `column = ?` for one value of a query parameter, `column IN (…)` when it is repeated. */
+function eqAny(q: URLSearchParams, where: string[], params: Param[], param: string, column: string) {
+  const values = q.getAll(param);
+  if (!values.length) return;
+  where.push(values.length === 1 ? `${column} = ?` : `${column} IN (${values.map(() => "?").join(", ")})`);
+  params.push(...values);
+}
+/** Conditions added by a caller on top of a list function's own parameters (the MCP tools' filters). */
+export type ExtraWhere = { where: string[]; params: Param[] };
+
 type Cursor = { t: string; id: string };
 const encodeCursor = (c: Cursor) => btoa(JSON.stringify(c));
 function decodeCursor(q: URLSearchParams): Cursor | null {
@@ -104,7 +115,7 @@ function decodeCursor(q: URLSearchParams): Cursor | null {
 }
 
 /** Keyset page over rows ordered by (timeColumn DESC, id DESC). */
-function page<T extends Record<string, unknown>>(
+export function page<T extends Record<string, unknown>>(
   db: Db,
   sql: { from: string; where: string[]; params: Param[]; time: string; id: string; select?: string },
   q: URLSearchParams,
@@ -153,6 +164,7 @@ const seconds = (a: string | null, b: string | null) =>
   a && b ? (new Date(b).getTime() - new Date(a).getTime()) / 1000 : null;
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 
+export type { ObservationRow };
 export function formatObservation(r: ObservationRow, fields: Set<string>) {
   const o: Record<string, unknown> = {
     id: r.id,
@@ -233,13 +245,7 @@ function listObservations(db: Db, q: URLSearchParams) {
   const limit = limitOf(q, 50, 1000);
   const where: string[] = [];
   const params: Param[] = [];
-  const eq = (param: string, column: string) => {
-    const v = q.get(param);
-    if (v != null) {
-      where.push(`${column} = ?`);
-      params.push(v);
-    }
-  };
+  const eq = (param: string, column: string) => eqAny(q, where, params, param, column);
   eq("traceId", "trace_id");
   eq("name", "name");
   eq("type", "type");
@@ -306,7 +312,7 @@ const SCORE_PARAMS = new Set([
   "source", "environment", "configId", "fromTimestamp", "toTimestamp", "queueId", "value", "operator",
 ]);
 
-function listScores(db: Db, q: URLSearchParams) {
+export function listScores(db: Db, q: URLSearchParams, extra?: ExtraWhere) {
   const unknown = [...q.keys()].filter((k) => !SCORE_PARAMS.has(k));
   if (unknown.length)
     throw new HttpError(400, "Invalid request data", [
@@ -316,12 +322,9 @@ function listScores(db: Db, q: URLSearchParams) {
     throw invalid("observationId filter requires traceId — observation IDs are scoped to a trace");
   const fields = fieldsOf(q, ["core", "details", "subject", "annotation"], ["core"]);
   const limit = limitOf(q, 50, 1000);
-  const where: string[] = [];
-  const params: Param[] = [];
-  const eq = (param: string, column: string) => {
-    const v = q.get(param);
-    if (v != null) where.push(`${column} = ?`), params.push(v);
-  };
+  const where: string[] = [...(extra?.where ?? [])];
+  const params: Param[] = [...(extra?.params ?? [])];
+  const eq = (param: string, column: string) => eqAny(q, where, params, param, column);
   eq("traceId", "trace_id");
   eq("observationId", "observation_id");
   eq("sessionId", "session_id");
@@ -345,7 +348,7 @@ function listScores(db: Db, q: URLSearchParams) {
   return { data: rows.map((r) => formatScore(r, fields)), meta: { limit, ...(cursor ? { cursor } : {}) } };
 }
 
-function createScore(db: Db, b: Record<string, any>) {
+export function createScore(db: Db, b: Record<string, any>, opts: { source?: string } = {}) {
   if (typeof b.name !== "string" || !b.name) throw invalid("name is required");
   if (b.value === undefined || b.value === null) throw invalid("value is required");
   const targets = [b.traceId, b.sessionId, b.datasetRunId].filter((v) => v != null && v !== "").length;
@@ -381,7 +384,7 @@ function createScore(db: Db, b: Record<string, any>) {
        session_id = excluded.session_id, dataset_run_id = excluded.dataset_run_id, comment = excluded.comment,
        metadata = excluded.metadata, config_id = excluded.config_id, queue_id = excluded.queue_id,
        environment = excluded.environment, timestamp = excluded.timestamp, updated_at = excluded.updated_at`,
-    id, b.name, value, stringValue, dataType, "API", b.traceId ?? null, b.observationId ?? null,
+    id, b.name, value, stringValue, dataType, opts.source ?? "API", b.traceId ?? null, b.observationId ?? null,
     b.sessionId ?? null, b.datasetRunId ?? null, b.comment ?? null, JSON.stringify(b.metadata ?? {}),
     b.configId ?? null, b.queueId ?? null, b.environment ?? "default", timestamp, t, t,
   );
@@ -391,7 +394,7 @@ function createScore(db: Db, b: Record<string, any>) {
 // ---------------------------------------------------------------- datasets
 
 type DatasetRow = Record<string, any>;
-const formatDataset = (r: DatasetRow) => ({
+export const formatDataset = (r: DatasetRow) => ({
   id: r.id,
   projectId: PROJECT.id,
   name: r.name,
@@ -402,7 +405,7 @@ const formatDataset = (r: DatasetRow) => ({
   createdAt: iso(r.created_at),
   updatedAt: iso(r.updated_at),
 });
-const formatItem = (r: Record<string, any>) => ({
+export const formatItem = (r: Record<string, any>) => ({
   id: r.id,
   datasetId: r.dataset_id,
   sourceTraceId: r.source_trace_id ?? null,
@@ -418,25 +421,30 @@ const formatItem = (r: Record<string, any>) => ({
   mediaReferences: [],
 });
 
-const datasetByName = (db: Db, name: string) => db.get<DatasetRow>("SELECT * FROM datasets WHERE name = ?", name);
+export const datasetByName = (db: Db, name: string) => db.get<DatasetRow>("SELECT * FROM datasets WHERE name = ?", name);
 const enc = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
 
-function upsertDataset(db: Db, b: Record<string, any>) {
+/** Upsert by name, or by id when one is given (the MCP tool's `id`: an existing dataset is
+ * updated and can be renamed, an unknown id creates the dataset with that id). */
+export function upsertDataset(db: Db, b: Record<string, any>) {
   if (typeof b.name !== "string" || !b.name) throw invalid("name is required");
-  const existing = datasetByName(db, b.name);
+  const id = typeof b.id === "string" && b.id ? b.id : null;
+  const existing = id ? db.get<DatasetRow>("SELECT * FROM datasets WHERE id = ?", id) : datasetByName(db, b.name);
+  if (id && datasetByName(db, b.name) && datasetByName(db, b.name)!.id !== id)
+    throw invalid(`a dataset named "${b.name}" already exists with another id`);
   const t = nowIso();
   if (existing) {
     db.run(
-      `UPDATE datasets SET description = COALESCE(?, description), metadata = COALESCE(?, metadata),
+      `UPDATE datasets SET name = ?, description = COALESCE(?, description), metadata = COALESCE(?, metadata),
          input_schema = COALESCE(?, input_schema), expected_output_schema = COALESCE(?, expected_output_schema),
          updated_at = ? WHERE id = ?`,
-      b.description ?? null, enc(b.metadata), enc(b.inputSchema), enc(b.expectedOutputSchema), t, existing.id,
+      b.name, b.description ?? null, enc(b.metadata), enc(b.inputSchema), enc(b.expectedOutputSchema), t, existing.id,
     );
   } else {
     db.run(
       `INSERT INTO datasets (id, name, description, metadata, input_schema, expected_output_schema, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      newCuid(), b.name, b.description ?? null, enc(b.metadata), enc(b.inputSchema), enc(b.expectedOutputSchema), t, t,
+      id ?? newCuid(), b.name, b.description ?? null, enc(b.metadata), enc(b.inputSchema), enc(b.expectedOutputSchema), t, t,
     );
   }
   return formatDataset(datasetByName(db, b.name)!);
@@ -449,19 +457,23 @@ function pageMeta(q: URLSearchParams, total: number) {
   return { page: pageNo, limit, totalItems: total, totalPages: Math.ceil(total / limit), offset: (pageNo - 1) * limit };
 }
 
-function listDatasets(db: Db, q: URLSearchParams) {
-  const total = db.get<{ n: number }>("SELECT COUNT(*) AS n FROM datasets")!.n;
+export function listDatasets(db: Db, q: URLSearchParams) {
+  const name = q.get("name");
+  const w = name == null ? "" : " WHERE name = ?";
+  const params: Param[] = name == null ? [] : [name];
+  const total = db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM datasets${w}`, ...params)!.n;
   const { offset, ...meta } = pageMeta(q, total);
-  const rows = db.all<DatasetRow>("SELECT * FROM datasets ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?", meta.limit, offset);
+  const rows = db.all<DatasetRow>(`SELECT * FROM datasets${w} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, ...params, meta.limit, offset);
   return { data: rows.map(formatDataset), meta };
 }
 
-const ITEM_SELECT = "SELECT i.*, d.name AS dataset_name FROM dataset_items i JOIN datasets d ON d.id = i.dataset_id";
+export const ITEM_SELECT = "SELECT i.*, d.name AS dataset_name FROM dataset_items i JOIN datasets d ON d.id = i.dataset_id";
 
-function upsertItem(db: Db, b: Record<string, any>) {
+export function upsertItem(db: Db, b: Record<string, any>) {
   if (typeof b.datasetName !== "string") throw invalid("datasetName is required");
   const ds = datasetByName(db, b.datasetName);
   if (!ds) throw notFound("Dataset");
+  if (b.status != null && b.status !== "ACTIVE" && b.status !== "ARCHIVED") throw invalid("status must be ACTIVE or ARCHIVED");
   const id = typeof b.id === "string" && b.id ? b.id : crypto.randomUUID();
   const t = nowIso();
   const existing = db.get<{ dataset_id: string }>("SELECT dataset_id FROM dataset_items WHERE id = ?", id);
@@ -480,9 +492,10 @@ function upsertItem(db: Db, b: Record<string, any>) {
   return formatItem(db.get(`${ITEM_SELECT} WHERE i.id = ?`, id)!);
 }
 
-function listItems(db: Db, q: URLSearchParams) {
+export function listItems(db: Db, q: URLSearchParams) {
   const where: string[] = [];
   const params: Param[] = [];
+  if (q.get("datasetId")) where.push("i.dataset_id = ?"), params.push(q.get("datasetId")!);
   const name = q.get("datasetName");
   if (name) {
     const ds = datasetByName(db, name);
@@ -505,22 +518,24 @@ function listItems(db: Db, q: URLSearchParams) {
 const itemRoots = (a = "e") => `observations ${a} WHERE ${a}.experiment_id IS NOT NULL AND ${a}.experiment_item_id IS NOT NULL
   AND (${a}.id = ${a}.experiment_item_root_observation_id OR (${a}.experiment_item_root_observation_id IS NULL AND ${a}.parent_observation_id IS NULL))`;
 
-function scoresFor(db: Db, column: "dataset_run_id" | "observation_id", id: string) {
+function scoresFor(db: Db, column: "dataset_run_id" | "observation_id", id: string, limit = 1000) {
   return db
-    .all<ScoreRow>(`SELECT * FROM scores WHERE ${column} = ? ORDER BY timestamp, id`, id)
+    .all<ScoreRow>(`SELECT * FROM scores WHERE ${column} = ? ORDER BY timestamp, id LIMIT ?`, id, limit)
     .map((s) => formatScore(s, new Set(["core", "subject"])));
 }
 
-function listExperiments(db: Db, q: URLSearchParams) {
+export function listExperiments(db: Db, q: URLSearchParams, extra?: ExtraWhere) {
   const from = requireIsoParam(q, "fromStartTime", true)!;
   const to = requireIsoParam(q, "toStartTime", false);
   const fields = fieldsOf(q, ["core", "metadata", "scores"], ["core"]);
   const limit = limitOf(q, 50, 1000);
-  const where = ["start_time >= ?"];
-  const params: Param[] = [from];
+  const where = ["start_time >= ?", ...(extra?.where ?? [])];
+  const params: Param[] = [from, ...(extra?.params ?? [])];
   if (to) where.push("start_time < ?"), params.push(to);
-  if (q.get("experimentId")) where.push("experiment_id = ?"), params.push(q.get("experimentId")!);
-  if (q.get("datasetId")) where.push("experiment_dataset_id = ?"), params.push(q.get("datasetId")!);
+  eqAny(q, where, params, "experimentId", "experiment_id");
+  eqAny(q, where, params, "experimentName", "experiment_name");
+  eqAny(q, where, params, "datasetId", "experiment_dataset_id");
+  const scoreLimit = q.has("scoreLimit") ? Number(q.get("scoreLimit")) : undefined;
   const from_ = `(SELECT experiment_id AS id, MAX(experiment_name) AS name, MAX(experiment_description) AS description,
       MIN(start_time) AS start_time, MAX(COALESCE(end_time, start_time)) AS end_time, COUNT(*) AS item_count,
       MAX(experiment_dataset_id) AS dataset_id, MAX(experiment_metadata) AS metadata
@@ -542,13 +557,13 @@ function listExperiments(db: Db, q: URLSearchParams) {
       datasetId: r.dataset_id ?? null,
     };
     if (fields.has("metadata")) e.metadata = parseJson(r.metadata) ?? {};
-    if (fields.has("scores")) e.scores = scoresFor(db, "dataset_run_id", r.id);
+    if (fields.has("scores")) e.scores = scoresFor(db, "dataset_run_id", r.id, scoreLimit);
     return e;
   });
   return { data, meta: cursor ? { cursor } : {} };
 }
 
-function listExperimentItems(db: Db, q: URLSearchParams) {
+export function listExperimentItems(db: Db, q: URLSearchParams, extra?: ExtraWhere) {
   const from = requireIsoParam(q, "fromStartTime", true)!;
   const to = requireIsoParam(q, "toStartTime", false);
   const fields = fieldsOf(
@@ -557,9 +572,10 @@ function listExperimentItems(db: Db, q: URLSearchParams) {
     ["core", "dataset"],
   );
   const limit = limitOf(q, 50, 1000);
-  const where = ["start_time >= ?"];
-  const params: Param[] = [from];
+  const where = ["start_time >= ?", ...(extra?.where ?? [])];
+  const params: Param[] = [from, ...(extra?.params ?? [])];
   if (to) where.push("start_time < ?"), params.push(to);
+  const scoreLimit = q.has("scoreLimit") ? Number(q.get("scoreLimit")) : undefined;
   for (const [param, column] of [
     ["experimentId", "experiment_id"],
     ["experimentName", "experiment_name"],
@@ -567,7 +583,7 @@ function listExperimentItems(db: Db, q: URLSearchParams) {
     ["datasetId", "experiment_dataset_id"],
     ["traceId", "trace_id"],
   ])
-    if (q.get(param)) where.push(`${column} = ?`), params.push(q.get(param)!);
+    eqAny(q, where, params, param, column);
   const { rows, cursor } = page<ObservationRow>(
     db,
     { from: `(SELECT * FROM ${itemRoots()} AND ${where.join(" AND ")})`, where: [], params, time: "start_time", id: "id", select: "*, start_time AS __t, id AS __id" },
@@ -593,10 +609,48 @@ function listExperimentItems(db: Db, q: URLSearchParams) {
     if (fields.has("itemMetadata")) item.experimentItemMetadata = parseJson(r.experiment_item_metadata) ?? {};
     if (fields.has("experimentMetadata"))
       Object.assign(item, { experimentMetadata: parseJson(r.experiment_metadata) ?? {}, experimentDescription: r.experiment_description ?? "" });
-    if (fields.has("scores")) item.scores = scoresFor(db, "observation_id", r.id);
+    if (fields.has("scores")) item.scores = scoresFor(db, "observation_id", r.id, scoreLimit);
     return item;
   });
   return { data, meta: cursor ? { cursor } : {} };
+}
+
+// ---------------------------------------------------------------- read-only SQL
+
+/** Runs one read-only query for `langfuse-lite sql` and the MCP `querySql` tool.
+ * The prefix check is a hint for a clear message; `PRAGMA query_only` is what enforces it
+ * (WITH … DELETE and writing PRAGMAs pass the check). `pragmas: false` also refuses PRAGMA
+ * statements other than the schema ones, for callers that share the server's connection. */
+export function readOnlySql(db: Db, query: string, opts: { pragmas?: boolean; maxRows?: number } = {}) {
+  const text = query.trim().replace(/;\s*$/, "");
+  if (!/^(select|with|pragma|explain)\b/i.test(text)) throw new Error("sql runs read-only queries (SELECT/WITH/PRAGMA/EXPLAIN)");
+  if (opts.pragmas === false && /^pragma\b/i.test(text) && !/^pragma\s+(table_info|table_xinfo|table_list|index_list|index_info)\b/i.test(text))
+    throw new Error("only the schema PRAGMAs are available here: table_list, table_info(<table>), index_list(<table>), index_info(<index>)");
+  db.exec("PRAGMA query_only = ON");
+  try {
+    // A row cap keeps one careless SELECT * from filling the caller's context.
+    const capped = opts.maxRows && /^(select|with)\b/i.test(text);
+    const rows = db.all<Record<string, unknown>>(capped ? `SELECT * FROM (${text}) LIMIT ${opts.maxRows! + 1}` : text);
+    const truncated = Boolean(opts.maxRows && rows.length > opts.maxRows);
+    if (truncated) rows.length = opts.maxRows!;
+    return { rows, truncated };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    if (/readonly|read-only/i.test(message)) throw new Error("sql runs read-only queries; this one writes to the database");
+    if (/no such (table|column)/.test(message)) {
+      const tables = db.all<{ name: string; type: string }>(
+        "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' AND name != 'lite_meta' ORDER BY name",
+      );
+      const v4 = /no such table: traces\b/.test(message)
+        ? "\n  like Langfuse v4 there is no traces table: group observations by trace_id, e.g." +
+          "\n  SELECT trace_id, MAX(trace_name), COUNT(*), SUM(level = 'ERROR') FROM observations GROUP BY trace_id"
+        : "";
+      throw new Error(`${message}${v4}\n  tables: ${tables.map((t) => t.name).join(", ")}\n  columns of one: PRAGMA table_info(observations)`);
+    }
+    throw e;
+  } finally {
+    db.exec("PRAGMA query_only = OFF");
+  }
 }
 
 // ---------------------------------------------------------------- routing
@@ -696,6 +750,15 @@ route("DELETE", "/api/public/dataset-items/:id", ({ db, params }) => {
 
 route("GET", "/api/public/experiments", ({ db, url }) => ok(listExperiments(db, url.searchParams)));
 route("GET", "/api/public/experiment-items", ({ db, url }) => ok(listExperimentItems(db, url.searchParams)));
+
+// The MCP server (src/mcp.ts): stateless Streamable HTTP, like Langfuse's, so only POST.
+route("POST", "/api/public/mcp", ({ db, req }) => handleMcp(db, req));
+for (const method of ["GET", "DELETE"])
+  route(method, "/api/public/mcp", () =>
+    new Response(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Method not allowed: this MCP endpoint is stateless, use POST." } }), {
+      status: 405,
+      headers: { "content-type": "application/json", allow: "POST" },
+    }));
 
 // langfuse-lite's own endpoints, for the viewer.
 route("GET", "/", () => new Response(VIEWER_HTML, { headers: { "content-type": "text/html; charset=utf-8" } }));
