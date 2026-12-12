@@ -1,0 +1,461 @@
+{
+  "resource": "observation",
+  "columns": {
+    "id": {
+      "types": [
+        {
+          "type": "stringOptions",
+          "operators": [
+            "any of",
+            "none of"
+          ]
+        }
+      ],
+      "nullable": false,
+      "requiresKey": false
+    },
+    "traceId": {
+      "types": [
+        {
+          "type": "string",
+          "operators": [
+            "=",
+            "contains",
+            "does not contain",
+            "starts with",
+            "ends with",
+            "is not empty"
+          ]
+        }
+      ],
+      "nullable": false,
+      "requiresKey": false
+    },
+    "endTime": {
+      "types": [
+        {
+          "type": "datetime",
+          "operators": [
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "name": {
+      "types": [
+        {
+          "type": "stringOptions",
+          "operators": [
+            "any of",
+            "none of"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "type": {
+      "types": [
+        {
+          "type": "stringOptions",
+          "operators": [
+            "any of",
+            "none of"
+          ]
+        }
+      ],
+      "nullable": false,
+      "requiresKey": false
+    },
+    "environment": {
+      "types": [
+        {
+          "type": "stringOptions",
+          "operators": [
+            "any of",
+            "none of"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "version": {
+      "types": [
+        {
+          "type": "string",
+          "operators": [
+            "=",
+            "contains",
+            "does not contain",
+            "starts with",
+            "ends with",
+            "is not empty"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "userId": {
+      "types": [
+        {
+          "type": "string",
+          "operators": [
+            "=",
+            "contains",
+            "does not contain",
+            "starts with",
+            "ends with",
+            "is not empty"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "sessionId": {
+      "types": [
+        {
+          "type": "string",
+          "operators": [
+            "=",
+            "contains",
+            "does not contain",
+            "starts with",
+            "ends with",
+            "is not empty"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "traceName": {
+      "types": [
+        {
+          "type": "stringOptions",
+          "operators": [
+            "any of",
+            "none of"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "level": {
+      "types": [
+        {
+          "type": "stringOptions",
+          "operators": [
+            "any of",
+            "none of"
+          ]
+        }
+      ],
+      "nullable": false,
+      "requiresKey": false
+    },
+    "statusMessage": {
+      "types": [
+        {
+          "type": "string",
+          "operators": [
+            "=",
+            "contains",
+            "does not contain",
+            "starts with",
+            "ends with",
+            "is not empty"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "promptName": {
+      "types": [
+        {
+          "type": "stringOptions",
+          "operators": [
+            "any of",
+            "none of"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "promptVersion": {
+      "types": [
+        {
+          "type": "number",
+          "operators": [
+            "=",
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "modelId": {
+      "types": [
+        {
+          "type": "stringOptions",
+          "operators": [
+            "any of",
+            "none of"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "providedModelName": {
+      "types": [
+        {
+          "type": "stringOptions",
+          "operators": [
+            "any of",
+            "none of"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "totalCost": {
+      "types": [
+        {
+          "type": "number",
+          "operators": [
+            "=",
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "inputTokens": {
+      "types": [
+        {
+          "type": "number",
+          "operators": [
+            "=",
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "outputTokens": {
+      "types": [
+        {
+          "type": "number",
+          "operators": [
+            "=",
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "totalTokens": {
+      "types": [
+        {
+          "type": "number",
+          "operators": [
+            "=",
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "inputCost": {
+      "types": [
+        {
+          "type": "number",
+          "operators": [
+            "=",
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "outputCost": {
+      "types": [
+        {
+          "type": "number",
+          "operators": [
+            "=",
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "latency": {
+      "types": [
+        {
+          "type": "number",
+          "operators": [
+            "=",
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "timeToFirstToken": {
+      "types": [
+        {
+          "type": "number",
+          "operators": [
+            "=",
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "input": {
+      "types": [
+        {
+          "type": "string",
+          "operators": [
+            "=",
+            "matches"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "output": {
+      "types": [
+        {
+          "type": "string",
+          "operators": [
+            "=",
+            "matches"
+          ]
+        }
+      ],
+      "nullable": true,
+      "requiresKey": false
+    },
+    "metadata": {
+      "types": [
+        {
+          "type": "stringObject",
+          "operators": [
+            "=",
+            "contains",
+            "does not contain",
+            "starts with",
+            "ends with",
+            "is set",
+            "is not set",
+            "matches"
+          ]
+        },
+        {
+          "type": "numberObject",
+          "operators": [
+            "=",
+            ">",
+            "<",
+            ">=",
+            "<="
+          ]
+        }
+      ],
+      "nullable": false,
+      "requiresKey": true
+    },
+    "tags": {
+      "types": [
+        {
+          "type": "arrayOptions",
+          "operators": [
+            "any of",
+            "none of",
+            "all of"
+          ]
+        }
+      ],
+      "nullable": false,
+      "requiresKey": false
+    },
+    "hasParentObservation": {
+      "types": [
+        {
+          "type": "boolean",
+          "operators": [
+            "=",
+            "<>"
+          ]
+        }
+      ],
+      "nullable": false,
+      "requiresKey": false
+    },
+    "isRootObservation": {
+      "types": [
+        {
+          "type": "boolean",
+          "operators": [
+            "=",
+            "<>"
+          ]
+        }
+      ],
+      "nullable": false,
+      "requiresKey": false
+    }
+  }
+}

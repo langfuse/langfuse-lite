@@ -30,7 +30,7 @@ chmodSync("dist/cli.js", 0o755);
 
 // The bundle and the executables contain these; their licenses ship alongside.
 const notices: [string, string][] = [
-  ["Langfuse (vendor/langfuse: OTel conversion, cost calculation, model prices)", "vendor/LICENSE-langfuse"],
+  ["Langfuse (vendor/langfuse: OTel conversion, cost calculation, model prices; vendor/langfuse-mcp: MCP tool definitions)", "vendor/LICENSE-langfuse"],
   ["Lucide icons (observation type icons in the viewer)", "vendor/LICENSE-lucide"],
   ["Lodash", "node_modules/lodash/LICENSE"],
   ["zod", "node_modules/zod/LICENSE"],

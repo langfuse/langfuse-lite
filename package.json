@@ -50,7 +50,8 @@
     "otel",
     "sqlite",
     "langfuse-sdk",
-    "no-account"
+    "no-account",
+    "mcp"
   ],
   "homepage": "https://github.com/langfuse/langfuse-lite#readme",
   "bugs": "https://github.com/langfuse/langfuse-lite/issues",

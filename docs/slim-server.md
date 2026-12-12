@@ -19,6 +19,14 @@ debugging local agent runs.**
 - The JS SDK (6.1.1) uses the same OTLP endpoint, sending OTLP/JSON; the
   Python SDK sends protobuf. Both pass the conformance suite.
 - The Python SDK posts scores as batches (202, or 207 with per-score errors).
+- **MCP is built after all**, as a mirror of the Langfuse MCP server: the same
+  endpoint (`POST /api/public/mcp`), tool names and input schemas, for the 21
+  tools whose features lite has, plus `querySql`. The plan left MCP out in
+  favour of the commands; mirroring fits the principle below, since a client
+  moves to a full Langfuse by changing the URL. The definitions are vendored
+  (`scripts/snapshot-mcp.sh`, `vendor/langfuse-mcp/`), and the protocol is
+  written out in `src/mcp.ts` instead of taken from the MCP SDK, which would
+  add about 420 KB to the bundle.
 
 ## Goal
 
@@ -89,7 +97,7 @@ Left out:
 - evaluators that run inside Langfuse
 - dashboards
 - the metrics API (`sql` instead)
-- MCP (the commands instead)
+- MCP (the commands instead; since added, see Status above)
 - media uploads
 - annotation queues
 - the legacy `/api/public/ingestion` endpoint

@@ -1,0 +1,1247 @@
+[
+  {
+    "name": "listObservations",
+    "description": "Find and review observations in the current Langfuse project, such as generations, spans, events, agent steps, and tool calls.\nTraces consist of observations. Use this tool when the user asks to inspect traces: pass traceId to page through the observations for a specific trace; those observation records are the trace data returned by the API.\nPrefer structured filters such as trace, name, type, level, and environment, combined with narrow time ranges. Use input/output/metadata content search only when matching that content is necessary to answer the user's question. Results are paginated with an opaque cursor.\nFor metadata filters, first inspect metadata by passing both fromStartTime and toStartTime with a maximum range of 14 days (336 elapsed hours) and fields: [\"id\", \"metadata\"]. Then use a discovered key in a stringObject filter, or in a numberObject filter to compare its value as a number (for example {\"type\":\"numberObject\",\"column\":\"metadata\",\"key\":\"retries\",\"operator\":\">\",\"value\":3}).\n\nStart with the default compact summary fields, then use getObservation to fetch full input/output only for selected observations that need closer inspection. Pass specific field names to limit the response size; fields: [\"*\"] returns the full observation.\nImportant: if you request metadata explicitly, for example fields: [\"id\", \"metadata\"], metadata values are truncated to 200 UTF-8 characters per key unless you also pass expandMetadataKeys with the keys that may need full values.\nAll requests must include explicit fromStartTime (inclusive) and toStartTime (exclusive) with 0 < toStartTime - fromStartTime <= 336 hours (14 days), even when scoped by traceId or observation id. This is elapsed time, not a count of calendar dates. For example, 2026-10-01T00:00:00Z to 2026-10-15T00:00:00Z is valid; ending at 2026-10-15T23:59:59Z exceeds the limit. Split longer ranges into adjacent windows, using each window's toStartTime as the next window's fromStartTime. Reuse timestamps from earlier results to narrow the search. Pages that project input or output hold at most 50 observations; a larger limit is lowered to 50 and the cursor returns the rest.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "fields": {
+          "description": "Observation fields to include in the response. Omit for compact defaults, use [\"*\"] for all available fields, or pass specific field names to keep responses small. Call getObservationFieldSchema to list accepted fields.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expandMetadataKeys": {
+          "description": "Metadata keys that may need full values. Metadata values are truncated to 200 UTF-8 characters per key by default when metadata is projected without this option.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limit": {
+          "default": 50,
+          "description": "Number of observations to return (1-100, default: 50)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "description": "Cursor returned by a previous listObservations call",
+          "type": "string"
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "SPAN",
+            "EVENT",
+            "GENERATION",
+            "AGENT",
+            "TOOL",
+            "CHAIN",
+            "RETRIEVER",
+            "EVALUATOR",
+            "EMBEDDING",
+            "GUARDRAIL"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "userId": {
+          "type": "string"
+        },
+        "level": {
+          "type": "string",
+          "enum": [
+            "DEBUG",
+            "DEFAULT",
+            "WARNING",
+            "ERROR"
+          ]
+        },
+        "traceId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "parentObservationId": {
+          "description": "Physical parent observation ID to match exactly.",
+          "type": "string"
+        },
+        "isRootObservation": {
+          "description": "Filter by logical root status. App-root observations can match true while retaining a non-null parentObservationId.",
+          "type": "boolean"
+        },
+        "environment": {
+          "description": "Environment to filter by. Multiple environments are temporarily unsupported until the public observations API applies allow-multiple environment filters correctly.",
+          "type": "string"
+        },
+        "fromStartTime": {
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
+          "description": "Required inclusive lower bound on observation startTime, as an ISO 8601 timestamp with timezone (Z or an explicit offset). Must be before toStartTime; the elapsed duration must not exceed 14 days (336 hours)."
+        },
+        "toStartTime": {
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
+          "description": "Required exclusive upper bound on observation startTime, as an ISO 8601 timestamp with timezone. Must be after fromStartTime and at most 336 hours later. For 14 full UTC calendar days starting 2026-10-01T00:00:00Z, use 2026-10-15T00:00:00Z, not 2026-10-15T23:59:59Z. Split longer ranges into adjacent requests of at most 336 hours each."
+        },
+        "filter": {
+          "description": "Advanced filters. Each item must be an object with column, operator, value, optional type, and optional key. When type is omitted, the first type listed for the column by getObservationFilterSchema applies. Use key for metadata filters; numeric metadata comparisons need type numberObject.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string"
+              },
+              "operator": {
+                "type": "string"
+              },
+              "value": {},
+              "type": {
+                "type": "string"
+              },
+              "key": {
+                "description": "Metadata/object key to filter on. Required when column is metadata.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "column",
+              "operator",
+              "value"
+            ],
+            "additionalProperties": false,
+            "description": "Advanced observation filter object. Example: {\"column\":\"totalCost\",\"operator\":\">\",\"value\":0.0029}. The explicit form {\"type\":\"number\",\"column\":\"totalCost\",\"operator\":\">\",\"value\":0.0029} is also accepted."
+          }
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "limit",
+        "fromStartTime",
+        "toStartTime",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "getObservation",
+    "description": "Get the details for a single observation in the current Langfuse project by observation ID.\nUse this when you already know the observation ID and want to inspect its timing, model, status, payload, metadata, usage, cost, or prompt fields.\nRequires explicit fromStartTime (inclusive) and toStartTime (exclusive) with 0 < toStartTime - fromStartTime <= 2160 hours (90 days). The limit measures elapsed time, not calendar dates; do not extend the upper bound to the end of the 90th day. Reuse the observation startTime and traceId from earlier results to narrow the lookup; traceId does not replace time bounds. When using the observation startTime as fromStartTime, choose a later toStartTime.\n\nBy default this returns compact summary fields. After reviewing listObservations summaries, request full input/output only for selected observations that need closer inspection. Pass specific field names to limit the response size; fields: [\"*\"] returns the full observation.\nImportant: if you request metadata explicitly, for example fields: [\"id\", \"metadata\"], metadata values are truncated to 200 UTF-8 characters per key unless you also pass expandMetadataKeys with the keys that may need full values.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "observationId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "traceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fromStartTime": {
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
+          "description": "Required inclusive lower bound on observation startTime, as an ISO 8601 timestamp with timezone (Z or an explicit offset). Must be before toStartTime; the elapsed duration must not exceed 90 days (2160 hours)."
+        },
+        "toStartTime": {
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
+          "description": "Required exclusive upper bound on observation startTime, as an ISO 8601 timestamp with timezone. Must be after fromStartTime and at most 2160 hours later. The observation's startTime must be strictly before this bound."
+        },
+        "fields": {
+          "description": "Observation fields to include in the response. Omit for compact defaults, use [\"*\"] for all available fields, or pass specific field names to keep responses small. Call getObservationFieldSchema to list accepted fields.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "expandMetadataKeys": {
+          "description": "Metadata keys that may need full values. Metadata values are truncated to 200 UTF-8 characters per key by default when metadata is projected without this option.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "observationId",
+        "fromStartTime",
+        "toStartTime",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "getObservationFieldSchema",
+    "description": "Show which observation fields can be requested from listObservations and getObservation. The response marks default fields and fields that may be large or contain sensitive application data.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "projectId"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "getObservationFilterSchema",
+    "description": "Show which observation fields can be used in listObservations filters. Each field lists its filter types with the operators of each; when a filter omits type, the first listed type applies, so pass type explicitly to use another one.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "projectId"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "getObservationFilterValues",
+    "description": "List example values for a string or boolean observation filter field, such as names, types, levels, environments, model names, tags, users, or sessions. For numeric metric fields, returns a range with min, max, avg, and count. Use the returned cursor to page through long value lists.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "column": {
+          "type": "string",
+          "enum": [
+            "name",
+            "type",
+            "environment",
+            "version",
+            "userId",
+            "sessionId",
+            "traceName",
+            "level",
+            "promptName",
+            "promptVersion",
+            "modelId",
+            "providedModelName",
+            "totalCost",
+            "totalTokens",
+            "latency",
+            "timeToFirstToken",
+            "tags",
+            "isRootObservation",
+            "hasParentObservation"
+          ]
+        },
+        "fromStartTime": {
+          "description": "Optional inclusive lower bound on observation startTime, as an ISO 8601 timestamp with timezone (Z or an explicit offset). Use the same time window as the observations you intend to search.",
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+        },
+        "toStartTime": {
+          "description": "Optional exclusive upper bound on observation startTime, as an ISO 8601 timestamp with timezone. For a full calendar day, use midnight at the start of the next day, not 23:59:59.",
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+        },
+        "observationType": {
+          "type": "string",
+          "enum": [
+            "SPAN",
+            "EVENT",
+            "GENERATION",
+            "AGENT",
+            "TOOL",
+            "CHAIN",
+            "RETRIEVER",
+            "EVALUATOR",
+            "EMBEDDING",
+            "GUARDRAIL"
+          ]
+        },
+        "isRootObservation": {
+          "type": "boolean"
+        },
+        "hasParentObservation": {
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "description": "Number of observations to return (1-100, default: 50)",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "column",
+        "limit",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "listExperiments",
+    "description": "List experiments in the current Langfuse project with cursor-based pagination.\nUse this to find experiment IDs, inspect experiment summaries, and optionally include metadata or experiment-level scores.\nResults are sorted newest first by the latest event for each experiment, not by the returned experiment startTime.\nfromStartTime is required. Time filters and cursor bounds are applied before experiments are grouped, so a time range can return partial experiment aggregates.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "fields": {
+          "description": "Response field groups to include. Available groups: core, metadata, scores.",
+          "default": [
+            "core"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "core",
+              "metadata",
+              "scores"
+            ]
+          }
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "scoreLimit": {
+          "default": 50,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "cursor": {
+          "type": "string",
+          "description": "Base64url-encoded cursor for pagination"
+        },
+        "fromStartTime": {
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
+          "description": "Required lower time bound for the events scanned before grouping experiments, as an ISO 8601 timestamp with timezone (Z or an explicit offset). This does not filter directly on the returned experiment startTime; aggregates may be partial."
+        },
+        "toStartTime": {
+          "description": "Optional upper time bound for the events scanned before grouping experiments, as an ISO 8601 timestamp with timezone. Omit to leave the upper bound open. Aggregates only include events within the requested time window.",
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+        },
+        "id": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "datasetId": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "filter": {
+          "description": "Advanced experiment filters as objects with column, operator, value, and type. Supported columns: id, name, datasetId.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string"
+              },
+              "operator": {
+                "type": "string"
+              },
+              "value": {},
+              "type": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "column",
+              "operator",
+              "value",
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "fields",
+        "limit",
+        "scoreLimit",
+        "fromStartTime",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "listExperimentItems",
+    "description": "List experiment items in the current Langfuse project with cursor-based pagination.\nUse this to inspect experiment item inputs, outputs, expected outputs, metadata, and optionally item or trace scores.\nResults are sorted newest first by experiment item startTime.\nfromStartTime is required. Request io and metadata fields only when needed because they can be large.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "fields": {
+          "description": "Response field groups to include. Available groups: core, dataset, io, metadata, itemMetadata, experimentMetadata, scores.",
+          "default": [
+            "core",
+            "dataset"
+          ],
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "core",
+              "dataset",
+              "io",
+              "metadata",
+              "itemMetadata",
+              "experimentMetadata",
+              "scores"
+            ]
+          }
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "scoreLimit": {
+          "default": 50,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "cursor": {
+          "type": "string",
+          "description": "Base64url-encoded cursor for pagination"
+        },
+        "fromStartTime": {
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$",
+          "description": "Required lower bound on experiment item startTime, as an ISO 8601 timestamp with timezone (Z or an explicit offset)."
+        },
+        "toStartTime": {
+          "description": "Optional upper bound on experiment item startTime, as an ISO 8601 timestamp with timezone. Omit to leave the upper bound open.",
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+        },
+        "experimentId": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "experimentName": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "experimentItemId": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "datasetId": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "filter": {
+          "description": "Advanced experiment item filters as objects with column, operator, value, and type. Supported columns: experimentId, experimentName, experimentItemId, datasetId.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string"
+              },
+              "operator": {
+                "type": "string"
+              },
+              "value": {},
+              "type": {
+                "type": "string"
+              },
+              "key": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "column",
+              "operator",
+              "value",
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "fields",
+        "limit",
+        "scoreLimit",
+        "fromStartTime",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "upsertDataset",
+    "description": "Upsert a dataset, a named collection of input and optional expected-output examples for experiments and evaluations.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "metadata": {},
+        "inputSchema": {},
+        "expectedOutputSchema": {},
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "name",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "listDatasets",
+    "description": "List datasets, named collections of input and optional expected-output examples for experiments and evaluations. Optionally filter by dataset name to find a dataset ID.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "page": {
+          "default": 1,
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "page",
+        "limit",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "getDataset",
+    "description": "Get a dataset, a named collection of input and optional expected-output examples for experiments and evaluations, by ID.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "datasetId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "datasetId",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "upsertDatasetItem",
+    "description": "Upsert a dataset item (one example in a dataset) by dataset ID. Item IDs are unique per project across all datasets, so an ID used in one dataset cannot be reused in another.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "input": {},
+        "expectedOutput": {
+          "description": "Omit to keep the existing value. Set to null to clear it."
+        },
+        "metadata": {},
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "sourceTraceId": {
+          "type": "string"
+        },
+        "sourceObservationId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ACTIVE",
+            "ARCHIVED"
+          ]
+        },
+        "datasetId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "datasetId",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "batchUpsertDatasetItems",
+    "description": "Upsert up to 100 dataset items in one dataset. Items are processed in order. The operation stops on the first failure and is not atomic.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "datasetId": {
+          "type": "string"
+        },
+        "items": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "input": {},
+              "expectedOutput": {
+                "description": "Omit to keep the existing value. Set to null to clear it."
+              },
+              "metadata": {},
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "sourceTraceId": {
+                "type": "string"
+              },
+              "sourceObservationId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ACTIVE",
+                  "ARCHIVED"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "datasetId",
+        "items",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "listDatasetItems",
+    "description": "List dataset items, individual examples with input and optional expected output, optionally filtered by dataset ID, source trace, source observation, or version.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "datasetId": {
+          "type": "string"
+        },
+        "sourceTraceId": {
+          "type": "string"
+        },
+        "sourceObservationId": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "page": {
+          "default": 1,
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "limit": {
+          "default": 50,
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "page",
+        "limit",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "getDatasetItem",
+    "description": "Get a dataset item, one example in a dataset with input and optional expected output, by ID.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "datasetItemId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "datasetItemId",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "deleteDatasetItem",
+    "description": "Delete a dataset item, one example in a dataset, and all its run items.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "datasetItemId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "datasetItemId",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "listScores",
+    "description": "Find scores in Langfuse.\nUse this to review quality, evaluation, or feedback scores for traces, observations, sessions, and experiments (dataset runs).\nEach score carries a polymorphic value matching its dataType (number, boolean, or string) and a subject describing what it scores: { kind: trace | observation | session | experiment, id }.\nResults are paginated with an opaque cursor: pass meta.cursor from the previous response to fetch the next page; a response without meta.cursor is the last page.\nFiltering by trace user or trace tags is not supported. To find scores for a specific user, first resolve the user's trace IDs (e.g. via listObservations with userId), then filter scores by traceId.\nScore reads are eventually consistent: a score created with createScore may not appear in listScores immediately. If a newly created score is missing, wait briefly and retry.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "limit": {
+          "default": 50,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "scoreIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "name": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "source": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "API",
+              "EVAL",
+              "ANNOTATION"
+            ]
+          }
+        },
+        "dataType": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "NUMERIC",
+              "CATEGORICAL",
+              "BOOLEAN",
+              "CORRECTION",
+              "TEXT"
+            ]
+          }
+        },
+        "environment": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "configId": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "queueId": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "authorUserId": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "value": {
+          "description": "string-encoded, requires a single dataType (NUMERIC, BOOLEAN, or CATEGORICAL)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "valueMin": {
+          "description": "inclusive, requires dataType: [\"NUMERIC\"]",
+          "type": "number"
+        },
+        "valueMax": {
+          "description": "inclusive, requires dataType: [\"NUMERIC\"]",
+          "type": "number"
+        },
+        "traceId": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sessionId": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "observationId": {
+          "description": "requires traceId",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "experimentId": {
+          "description": "same ID as datasetRunId in createScore",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fromTimestamp": {
+          "description": "Optional inclusive lower bound on the score timestamp, as an ISO 8601 timestamp with timezone (Z or an explicit offset). Filters scores by their own timestamp, not the associated observation's startTime.",
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+        },
+        "toTimestamp": {
+          "description": "Optional exclusive upper bound on the score timestamp, as an ISO 8601 timestamp with timezone. For a full calendar day, use midnight at the start of the next day, not 23:59:59.",
+          "type": "string",
+          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z|[+-](?:[01]\\d|2[0-3]):[0-5]\\d)$"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "limit",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "getScore",
+    "description": "Fetch one score by ID from the current Langfuse project.\nThe score carries a polymorphic value matching its dataType (number, boolean, or string) and a subject describing what it scores: { kind: trace | observation | session | experiment, id }.\nScore reads are eventually consistent: a score created with createScore may not be returned by getScore immediately. If a newly created score is not found, wait briefly and retry.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "scoreId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "scoreId",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "createScore",
+    "description": "Create one score in the current Langfuse project. To create several scores, use batchCreateScores.\nScore reads are eventually consistent: after creation, getScore and listScores may not return the new score immediately. Wait briefly and retry reads when confirming creation.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "traceId": {
+          "description": "Target trace ID.",
+          "type": "string"
+        },
+        "sessionId": {
+          "description": "Target session ID.",
+          "type": "string"
+        },
+        "datasetRunId": {
+          "description": "Target dataset run ID.",
+          "type": "string"
+        },
+        "observationId": {
+          "description": "Optional observation ID for trace-scoped scores.",
+          "type": "string"
+        },
+        "comment": {
+          "type": "string"
+        },
+        "metadata": {},
+        "environment": {
+          "type": "string"
+        },
+        "queueId": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "API",
+            "ANNOTATION"
+          ]
+        },
+        "value": {
+          "description": "Score value. Must be a JSON number for NUMERIC and BOOLEAN scores; numeric strings like \"0.92\" are invalid. Use a string for CATEGORICAL, TEXT, and CORRECTION scores."
+        },
+        "dataType": {
+          "description": "Score data type. When omitted, legacy scoring accepts string or number values.",
+          "type": "string",
+          "enum": [
+            "NUMERIC",
+            "CATEGORICAL",
+            "BOOLEAN",
+            "CORRECTION",
+            "TEXT"
+          ]
+        },
+        "configId": {
+          "type": "string"
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "projectId"
+      ],
+      "additionalProperties": false,
+      "description": "Create score request. Provide exactly one of traceId, sessionId, or datasetRunId. observationId may only be provided together with traceId."
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "batchCreateScores",
+    "description": "Create up to 10 scores in the current Langfuse project in one call. Each score accepts the same fields as createScore.\nAll scores are validated before any is created; an invalid score rejects the whole call. Scores that fail during creation are listed in errors by index while the others are still created.\nScore reads are eventually consistent: after creation, getScore and listScores may not return the new scores immediately. Wait briefly and retry reads when confirming creation.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "scores": {
+          "minItems": 1,
+          "maxItems": 10,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "traceId": {
+                "description": "Target trace ID.",
+                "type": "string"
+              },
+              "sessionId": {
+                "description": "Target session ID.",
+                "type": "string"
+              },
+              "datasetRunId": {
+                "description": "Target dataset run ID.",
+                "type": "string"
+              },
+              "observationId": {
+                "description": "Optional observation ID for trace-scoped scores.",
+                "type": "string"
+              },
+              "comment": {
+                "type": "string"
+              },
+              "metadata": {},
+              "environment": {
+                "type": "string"
+              },
+              "queueId": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "API",
+                  "ANNOTATION"
+                ]
+              },
+              "value": {
+                "description": "Score value. Must be a JSON number for NUMERIC and BOOLEAN scores; numeric strings like \"0.92\" are invalid. Use a string for CATEGORICAL, TEXT, and CORRECTION scores."
+              },
+              "dataType": {
+                "description": "Score data type. When omitted, legacy scoring accepts string or number values.",
+                "type": "string",
+                "enum": [
+                  "NUMERIC",
+                  "CATEGORICAL",
+                  "BOOLEAN",
+                  "CORRECTION",
+                  "TEXT"
+                ]
+              },
+              "configId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false,
+            "description": "Create score request. Provide exactly one of traceId, sessionId, or datasetRunId. observationId may only be provided together with traceId."
+          }
+        },
+        "projectId": {
+          "type": "string",
+          "description": "ID of the project to run this tool in. Take it from a Langfuse URL (`/project/<projectId>/...`) when the user gives one; otherwise call listProjects and match the project's name, and ask the user if more than one matches."
+        }
+      },
+      "required": [
+        "scores",
+        "projectId"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "destructiveHint": true
+    }
+  },
+  {
+    "name": "getHealth",
+    "description": "Check Langfuse API health. Optionally verify database availability and recent trace/observation ingestion.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "failIfDatabaseUnavailable": {
+          "default": false,
+          "type": "boolean"
+        },
+        "failIfNoRecentEvents": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "failIfDatabaseUnavailable",
+        "failIfNoRecentEvents"
+      ],
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  },
+  {
+    "name": "listProjects",
+    "description": "List the projects this API key can access, as id and name. Pass a project's id as `projectId` to run other tools in it.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "annotations": {
+      "readOnlyHint": true
+    }
+  }
+]

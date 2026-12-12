@@ -1,0 +1,300 @@
+{
+  "resource": "observation",
+  "defaultFields": [
+    "id",
+    "traceId",
+    "startTime",
+    "endTime",
+    "parentObservationId",
+    "type",
+    "name",
+    "level",
+    "statusMessage",
+    "isRootObservation",
+    "providedModelName",
+    "latency"
+  ],
+  "fields": {
+    "id": {
+      "type": "string",
+      "nullable": false,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "traceId": {
+      "type": "string",
+      "nullable": true,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "startTime": {
+      "type": "datetime",
+      "nullable": false,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "endTime": {
+      "type": "datetime",
+      "nullable": true,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "projectId": {
+      "type": "string",
+      "nullable": false,
+      "default": false,
+      "expensive": false,
+      "sensitive": true
+    },
+    "parentObservationId": {
+      "type": "string",
+      "nullable": true,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "type": {
+      "type": "string",
+      "nullable": false,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "name": {
+      "type": "string",
+      "nullable": true,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "level": {
+      "type": "string",
+      "nullable": false,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "statusMessage": {
+      "type": "string",
+      "nullable": true,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "version": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "environment": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "bookmarked": {
+      "type": "boolean",
+      "nullable": false,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "public": {
+      "type": "boolean",
+      "nullable": false,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "userId": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": true
+    },
+    "sessionId": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": true
+    },
+    "isRootObservation": {
+      "type": "boolean",
+      "nullable": false,
+      "default": true,
+      "expensive": false,
+      "sensitive": false,
+      "description": "Whether this observation is a logical root. App-root observations can be roots while retaining a non-null parentObservationId."
+    },
+    "completionStartTime": {
+      "type": "datetime",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "createdAt": {
+      "type": "datetime",
+      "nullable": false,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "updatedAt": {
+      "type": "datetime",
+      "nullable": false,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "input": {
+      "type": "unknown",
+      "nullable": false,
+      "default": false,
+      "expensive": true,
+      "sensitive": true,
+      "requiresScope": true,
+      "scopeRequirement": "Requires both fromStartTime (inclusive) and toStartTime (exclusive), even when scoped by traceId or observation id. listObservations allows a maximum range of 14 days (336 elapsed hours); getObservation allows 90 days (2160 elapsed hours). Limits measure elapsed time, not calendar dates."
+    },
+    "output": {
+      "type": "unknown",
+      "nullable": false,
+      "default": false,
+      "expensive": true,
+      "sensitive": true,
+      "requiresScope": true,
+      "scopeRequirement": "Requires both fromStartTime (inclusive) and toStartTime (exclusive), even when scoped by traceId or observation id. listObservations allows a maximum range of 14 days (336 elapsed hours); getObservation allows 90 days (2160 elapsed hours). Limits measure elapsed time, not calendar dates."
+    },
+    "metadata": {
+      "type": "record",
+      "nullable": false,
+      "default": false,
+      "expensive": true,
+      "sensitive": true,
+      "requiresScope": true,
+      "scopeRequirement": "Requires both fromStartTime (inclusive) and toStartTime (exclusive), even when scoped by traceId or observation id. listObservations allows a maximum range of 14 days (336 elapsed hours); getObservation allows 90 days (2160 elapsed hours). Limits measure elapsed time, not calendar dates.",
+      "description": "Metadata values are truncated to 200 UTF-8 characters per key by default. When requesting metadata explicitly, pass expandMetadataKeys with the keys that may need full values."
+    },
+    "providedModelName": {
+      "type": "string",
+      "nullable": true,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "internalModelId": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "modelParameters": {
+      "type": "record",
+      "nullable": true,
+      "default": false,
+      "expensive": true,
+      "sensitive": true
+    },
+    "usageDetails": {
+      "type": "map<string, number>",
+      "nullable": false,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "costDetails": {
+      "type": "map<string, number>",
+      "nullable": false,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "totalCost": {
+      "type": "number",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "usagePricingTierId": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "usagePricingTierName": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "promptId": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "promptName": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "promptVersion": {
+      "type": "number",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "latency": {
+      "type": "number",
+      "nullable": true,
+      "default": true,
+      "expensive": false,
+      "sensitive": false
+    },
+    "timeToFirstToken": {
+      "type": "number",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "tags": {
+      "type": "array",
+      "nullable": false,
+      "default": false,
+      "expensive": false,
+      "sensitive": true
+    },
+    "release": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": false
+    },
+    "traceName": {
+      "type": "string",
+      "nullable": true,
+      "default": false,
+      "expensive": false,
+      "sensitive": true
+    }
+  }
+}
